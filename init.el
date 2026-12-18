@@ -1,60 +1,57 @@
-;; An attempt at more modular Emacs configuration
-;; A hybrid of emacs-starter-kit, steve purcell's emacs.d and a little
-;; bit of prelude, plus my own thing
+;;; init.el --- Zev's Emacs config  -*- lexical-binding: t; -*-
+;;
+;; Layout:
+;;   init.el / early-init.el   entry points (bootstrap.sh symlinks them into ~/.emacs.d)
+;;   user-lisp/zb-*.el         one file per area, loaded in order below
+;;                             (Emacs 31's user-lisp-directory, set in early-init.el)
+;;   local.el (not in git)     per-machine / private settings, see local.example.el
+;;
+;; Packages auto-install on first start: every external package is
+;; declared with `use-package ... :ensure t'.  On a new machine run
+;; ./bootstrap.sh to install the CLI tools and do that first install headless.
 
+;;;; Where things live ------------------------------------------------------
 
-(setq dotfiles-dir (file-name-directory
-                    (or (buffer-file-name) load-file-name)))
+;; The repo dir, even when init.el is a symlink into ~/.emacs.d.
+(defconst zb-config-dir
+  (file-name-directory (file-truename (or load-file-name buffer-file-name)))
+  "Directory of this config's git checkout.")
 
-(setq custom-file (concat dotfiles-dir "custom.el"))
+;; Customize writes here, not into init.el.  It is per-machine and ignored by git.
+(setq custom-file (expand-file-name "custom.el" user-emacs-directory))
 
-;; May not need to have this explicitly
-;;(add-to-list 'load-path (expand-file-name "~/.emacs.d"))
+;; Emacs puts user-lisp/ on `load-path' itself at startup, but not in
+;; --batch runs (bootstrap.sh) or with -q, so make sure it's there.
+(add-to-list 'load-path (expand-file-name "user-lisp" zb-config-dir))
 
-;; Configs is where I will store configurations about tools I require
-;; like spurcell's work but not all in the emacs.d dir
-(add-to-list 'load-path (expand-file-name "~/.emacs.d/configs"))
+;;;; Packages ---------------------------------------------------------------
 
-(require 'init-package)
+(require 'package)
+(add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
+;; Prefer GNU/NonGNU builds when a package is in more than one archive.
+(setq package-archive-priorities '(("gnu" . 10) ("nongnu" . 5) ("melpa" . 0)))
 
-(when (equal system-type 'darwin)
-  (require 'init-mac))
+(require 'use-package)
 
-(require 'init-auto-complete)
-(require 'init-clojure)
-(require 'init-dns)
-(require 'init-gnuplot)
-(require 'init-grep-a-lot)
-(require 'init-magit)
-(require 'init-nagios)
-(require 'init-nginx)
+;;;; Private / per-machine settings ------------------------------------------
+;; Loaded early so it can override defaults such as `zb-nano-dir'.
+(load (expand-file-name "local.el" user-emacs-directory) 'noerror 'nomessage)
 
-(require 'init-ruby)
-;; This is probably needed via emacs-wiki install
-;;(require 'init-shell-pop)
-(require 'init-smerge)
-(require 'init-smex)
-(require 'init-tramp)
-(require 'init-uniquify)
-(require 'init-yaml)
-;;(require 'init-web-mode)
+;;;; Modules -----------------------------------------------------------------
+(when (eq system-type 'darwin)
+  (require 'zb-mac))
+(require 'zb-defaults)
+(require 'zb-commands)
+(require 'zb-nano)         ; before zb-completion: nano resets completion-styles
+(require 'zb-completion)
+(require 'zb-ruby)
+(require 'zb-org)
+(require 'zb-apps)
 
-;; I might only want this on from time to time
-;; (require 'init-interaction-log)
+(load custom-file 'noerror 'nomessage)
 
-(require 'init-my-defaults)
-(require 'init-work)
+;; Long-term GC tuning (early-init.el raised it for startup).
+(setq gc-cons-threshold (* 10 1024 1024)
+      read-process-output-max (* 4 1024 1024))
 
-;; load custom at end
-(load custom-file 'noerror)
-
-;; You can keep system- or user-specific customizations here
-(setq system-specific-config (concat dotfiles-dir system-name ".el")
-      user-specific-config (concat dotfiles-dir user-login-name ".el")
-      user-specific-dir (concat dotfiles-dir user-login-name))
-(add-to-list 'load-path user-specific-dir)
-
-(if (file-exists-p system-specific-config) (load system-specific-config))
-(if (file-exists-p user-specific-config) (load user-specific-config))
-(if (file-exists-p user-specific-dir)
-  (mapc #'load (directory-files user-specific-dir nil ".*el$")))
+;;; init.el ends here
